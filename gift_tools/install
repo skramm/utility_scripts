@@ -3,7 +3,9 @@
 # Needs to be run with sudo
 
 cp gift2html /usr/local/bin/
+cp gift-renum /usr/local/bin/
 chmod +x /usr/local/bin/gift2html
+chmod +x /usr/local/bin/gift-renum
 
 cp gift2html.desktop /usr/share/applications
 
