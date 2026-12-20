@@ -107,10 +107,10 @@ function processData()
 	done < $fn
 }
 #--------------------------------------------
-#function splitstr()
-#{
-#	IFS="$2" read -ra tab <<< "$1"
-#}
+function splitstr()
+{
+	IFS="$2" read -ra tab <<< "$1"
+}
 #--------------------------------------------
 function usage()
 {
@@ -257,9 +257,9 @@ do
 	fi
 done
 
-echo "set_idx=$set_idx"
-echo "set_files=$set_files"
-echo "set_names=$set_names"
+#echo "set_idx=$set_idx"
+#echo "set_files=$set_files"
+#echo "set_names=$set_names"
 
 echo " -Step 3: generating csv file"
 out2=/tmp/pdfforms2table/out.csv
