@@ -15,12 +15,12 @@
 # TODO: change name handling. Now issues when first name or last name has spaces.
 # Just get both, and replace spaces with '_', and use that in file name 
 
-logfile=pdfforms2table.log
-outfile=pdfforms2table.csv
+logfile=/tmp/pdfforms2table/pdfforms2table_$(date +%Y%m%d_%H%M).log
+outfile1=pdfforms2table_A.csv
+outfile2=pdfforms2table_B.csv
 
-if [ -f $logfile ]; then rm $logfile; fi
 mkdir -p /tmp/pdfforms2table/
-
+find /tmp/pdfforms2table/ -type f -exec rm {} \;
 
 #--------------------------------------------
 function eraseFile()
@@ -33,17 +33,17 @@ function eraseFile()
 #--------------------------------------------
 function reset()
 {
-	echo "*** reset c=$c fname=-$fname- fvalue=-$fvalue-"
-	outcsv=/tmp/pdfforms2table/out_$nameL.csv
+#	echo "*** reset c=$c fname=-$fname- fvalue=-$fvalue-"
+	out3=/tmp/pdfforms2table/out3_$nameFL.txt
 #	echo "outcsv=$outcsv"
 	if ! [ "$fvalue" = "" ]
 	then
 		((c+=1))
 		if [ $c2 = 0 ]
 		then
-			echo "$c;$fname;$fvalue" >>$outcsv
+			echo "$c;$fname;$fvalue" >>$out3
 		else
-			echo "$fvalue" >>$outcsv
+			echo "$fvalue" >>$out3
 		fi
 		fname=
 		fvalue=
@@ -54,13 +54,6 @@ function reset()
 # split string received as argument into an array, delimiter = ":"
 function splitString()
 {
-#IN="$1"
-#echo "IN=$IN"
-#set -- "$IN" 
-#IFS=":"; declare -a arr=($*) 
-#echo "ALL:-${arr[@]}-" 
-#echo "0:-${arr[0]}-" 
-#echo "1:-${arr[1]}-" 
 
 # this:
 	str=$1
@@ -77,13 +70,15 @@ function splitString()
 # source: https://stackoverflow.com/a/5257398/193789
 }
 #--------------------------------------------
+# Convert the ouput file from pdftk into a text file where
+# each answer is on one line
 function processData()
 {
-	eraseFile /tmp/pdfforms2table/out_$nameL.csv
+	eraseFile /tmp/pdfforms2table/out3_$nameL.txt
 	fname=
 	fvalue=
 	fn=$1
-	echo "------------processData fn=$fn"
+#	echo "------------processData fn=$fn"
 	while read IN
 	do
 		splitString "$IN"
@@ -110,10 +105,10 @@ function processData()
 	done < $fn
 }
 #--------------------------------------------
-function splitstr()
-{
-	IFS=$2 read -ra tab <<< "$1"
-}
+#function splitstr()
+#{
+#	IFS="$2" read -ra tab <<< "$1"
+#}
 #--------------------------------------------
 function usage()
 {
@@ -127,7 +122,7 @@ function replaceEntities()
 {
 	in=$1
 	out=$2
-	echo "arg3=$3"
+#	echo "arg3=$3"
 	cp $in $out
 	sed --in-place 's/&gt;/>/g' $out
 	sed --in-place 's/&apos;/'\''/g' $out
@@ -136,17 +131,24 @@ function replaceEntities()
 	sed --in-place 's/&#233;/é/g' $out
 	sed --in-place 's/&#224;/à/g' $out
 	sed --in-place 's/&#192;/À/g' $out
+	sed --in-place 's/&#231;/ç/g' $out
+	sed --in-place 's/&#234;/ê/g' $out	
+	sed --in-place 's/&#238;/î/g' $out	
+
 	grep "&#" $out >/tmp/pdfforms2table/illegalchars_$3.txt
 	rv=$?
-	echo "grep rv=$rv"
+#	echo "grep rv=$rv"
 
-	if [ $rv = 1 ]   # no use to keep that file, its empty	
+	if [ $rv = 1 ]   # no use to keep that file, its empty
 	then
 		rm /tmp/pdfforms2table/illegalchars_$3.txt
 	fi
 }
 #--------------------------------------------
-# program start
+# PROGRAM START
+
+eraseFile outfile1
+eraseFile outfile2
 
 if [ -z "$1" ] || [ "$1" = "-h" ]
 then
@@ -155,18 +157,22 @@ then
 fi
 archfn=$1
 
+pdffn=
 if [ -z "$2" ]
 then
-	echo "error, missing pdf file name"
-	exit 1
+	echo "WARNING: no filename given"
+else
+	pdffn=$2
 fi
-pdffn=$2
 
 if [ ! -f "$1" ]
 then
 	echo "error, can't find file $1"
 	exit 1
 fi
+
+cp $archfn /tmp/pdfforms2table/
+pushd /tmp/pdfforms2table/ >/dev/null
 
 echo " -Step 1: unzipping"
 unzip -o "$archfn" 1>/tmp/pdfforms2table/unzip.stdout 2>/tmp/pdfforms2table/unzip.stderr
@@ -183,38 +189,68 @@ for d in ./*/
 do
 	d=${d%*/}      # remove the trailing "/"
 	dir="${d##*/}"    # print everything after the final "/"
-	echo "Processing $dir">>$logfile
-	echo "Processing $dir"
+
+	echo -e "\n* Processing $dir">>$logfile
+	echo -e "\n* Processing $dir"
 	splitstr "$dir" _
-#	echo "A: tab[0]=-${tab[0]}- tab[1]=-${tab[1]-}" 
-	splitstr "${tab[0]}" " "
-	nameF=${tab[0]}
-	nameL=${tab[1]}
-	echo "nameFL=$nameF_$nameL"
-	if [ ! -f "$dir/$pdffn" ]
+#	echo "A: tab[0]=-${tab[0]}- tab[1]=-${tab[1]}-" 
+	nameFL=$(echo ${tab[0]} | tr ' ' '-')
+	echo "nameFL=$nameFL"
+
+# if a filename has been given, then use it, else
+# take the first pdf file in archive
+	error=NO
+	if [ "$pdffn" = "" ];
 	then
-		echo "File $pdffn missing for $nameF $nameL">>$logfile
+		fn=$(ls "$dir")
+		echo "No filename, fn=$fn"
 	else
-		c=0
-		pdftk "$dir/$pdffn" dump_data_fields > /tmp/pdfforms2table/out_$nameL.txt
-		replaceEntities /tmp/pdfforms2table/out_$nameL.txt /tmp/pdfforms2table/out2_$nameL.txt "$nameF_$nameL"
-		if [ $rv = 0 ]
+		if [ ! -f "$dir/$pdffn" ]
 		then
-			echo "Found illegal character in file !">>$logfile
+			echo "File $pdffn missing for $nameFL">>$logfile
+			error=YES
 		else
-			if [ $c2 = 0 ]
+			fn=$pdffn
+		fi
+	fi
+
+	if [ $error = NO ];
+	then
+		c=0
+#		echo "open file $dir/$fn"
+
+		pdftk "$dir/$fn" dump_data_fields >/tmp/pdfforms2table/out_$nameFL.txt
+		err=$?
+		if [ $err != 0 ]; then
+			echo "pdftk failure on $dir/$fn, return value=$err"
+			exit 1
+		fi
+
+		NBLINES=$(wc -l </tmp/pdfforms2table/out_$nameFL.txt)
+		echo "NBLINES=$NBLINES"
+		if [ $NBLINES = 0 ]
+		then
+			echo "NO DATA in $dir/$fn !!"
+		else
+			replaceEntities /tmp/pdfforms2table/out_$nameFL.txt /tmp/pdfforms2table/out2_$nameFL.txt "$nameFL"
+			if [ $rv = 0 ]
 			then
-				set_idx=";;1"
-				set_names=";;$nameL"
-				set_files="/tmp/pdfforms2table/out_$nameL.csv"
+				echo "Found illegal character in file !">>$logfile
 			else
-				c_idx=$((c2+1))
-				set_idx="$set_idx;$c_idx"
-				set_files="$set_files /tmp/pdfforms2table/out_$nameL.csv"
-				set_names="$set_names;$nameL"
+				if [ $c2 = 0 ]
+				then
+					set_idx=";;1"
+					set_names=";;$nameFL"
+					set_files="/tmp/pdfforms2table/out3_$nameFL.txt"
+				else
+					c_idx=$((c2+1))
+					set_idx="$set_idx;$c_idx"
+					set_files="$set_files /tmp/pdfforms2table/out3_$nameFL.txt"
+					set_names="$set_names;$nameFL"
+				fi
+				processData /tmp/pdfforms2table/out2_$nameFL.txt
+				((c2+=1))
 			fi
-			processData /tmp/pdfforms2table/out2_$nameL.txt
-			((c2+=1))
 		fi
 	fi
 done
@@ -229,6 +265,15 @@ echo "$set_idx" >$out2
 echo "$set_names" >>$out2
 paste -d ";" $set_files >>$out2
 
-cp $out2 $outfile
+popd >/dev/null
+cp $out2 $outfile1
 
+which csvtool >/dev/null
+if [ $? = 0 ]
+then
+	csvtool -t ";" -u ";" transpose $outfile1 >$outfile2
+else
+	echo "WARNING csvtool not available, only first output file is generated"
+fi
+echo "Done!"
 
