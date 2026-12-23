@@ -53,25 +53,6 @@ function reset()
 }
 
 #--------------------------------------------
-# split string received as argument into an array, delimiter = ":"
-function splitString()
-{
-
-# this:
-	str=$1
-	IFS=':' read -ra arr <<<"$str"
-#	echo "splitString: str=-$str- arr 0=-${arr[0]}- arr 1=-${arr[1]}-"
-# does not work, apparently because it is embedded into another "read" command
-
-# This
-#		arr=(${IN//:/ })
-# was used before, but appears to have strange behavior
-# example:
-# IN="FieldValue: * * * * * date&gt;cron-date.txt"
-# TODO: investigate this
-# source: https://stackoverflow.com/a/5257398/193789
-}
-#--------------------------------------------
 # Convert the ouput file from pdftk into a text file where
 # each answer is on one line
 function processData()
@@ -83,22 +64,24 @@ function processData()
 #	echo "------------processData fn=$fn"
 	while read IN
 	do
-		splitString "$IN"
-		if [ "${arr[0]}" = "---" ]
+		b1="${IN%%:*}"
+		b2="${IN#*:}"
+#		echo "b1=-$b1- b2=-$b2-" >>$logfile
+		if [ "$b1" = "---" ]
 		then
 			reset
 		else
 #			echo "processData(2): current field=${arr[0]}"
-			if [ "${arr[0]}" = "FieldName" ]
+			if [ "$b1" = "FieldName" ]
 			then
-				fname="${arr[1]}"
+				fname="$b2"
 			fi
-			if [ "${arr[0]}" = "FieldValue" ]
+			if [ "$b1" = "FieldValue" ]
 			then
 #				test needed because sometimes there are 2 lines for FieldValue, so the second erases the first one
 				if [ ${#fvalue} = 0 ]
 				then
-					fvalue="${arr[1]}"
+					fvalue="$b2"
 				fi
 			fi
 #			echo "processData(3): fname=$fname fvalue=$fvalue"
@@ -134,14 +117,19 @@ function replaceEntities()
 	sed --in-place 's/&#224;/à/g' $out
 	sed --in-place 's/&#192;/À/g' $out
 	sed --in-place 's/&#231;/ç/g' $out
-	sed --in-place 's/&#234;/ê/g' $out	
-	sed --in-place 's/&#238;/î/g' $out	
+	sed --in-place 's/&#234;/ê/g' $out
+	sed --in-place 's/&#238;/î/g' $out
+	sed --in-place 's/&#201;/É/g' $out
+	sed --in-place 's/&#8217;/’/g' $out
+
+# needed to avoid field handling errors when importing csv
+	sed --in-place 's/;/,/g' $out
 
 	grep "&#" $out >/tmp/pdfforms2table/illegalchars_$3.txt
 	rv=$?
 	if [ $(wc -l </tmp/pdfforms2table/illegalchars_$3.txt) != 0 ];
 	then
-		echo "Warning: found some unprocessed HTML entities in the lines below:" >>$logfile
+		echo " -Warning: found some unprocessed HTML entities in the lines below:" >>$logfile
 		cat /tmp/pdfforms2table/illegalchars_$3.txt >>$logfile
 	fi
 #	echo "grep rv=$rv"
@@ -154,8 +142,6 @@ function replaceEntities()
 #--------------------------------------------
 # PROGRAM START
 
-eraseFile outfile1
-eraseFile outfile2
 
 if [ -z "$1" ] || [ "$1" = "-h" ]
 then
@@ -163,6 +149,14 @@ then
 	exit 0
 fi
 archfn=$1
+outfn=$(echo $archfn | tr ' ' '_')
+outfn2=${outfn%.*}
+
+outfile1="${outfn2}_A.csv"
+outfile2="${outfn2}_B.csv"
+
+eraseFile $outfile1
+eraseFile $outfile2
 
 pdffn=
 if [ -z "$2" ]
@@ -178,26 +172,28 @@ then
 	exit 1
 fi
 
-cp $archfn /tmp/pdfforms2table/
+cp "$archfn" /tmp/pdfforms2table/current.pdf
 pushd /tmp/pdfforms2table/ >/dev/null
 
-echo " -Step 1: unzipping"
-unzip -o "$archfn" 1>/tmp/pdfforms2table/unzip.stdout 2>/tmp/pdfforms2table/unzip.stderr
+echo "-Step 1: unzipping"
+unzip -o current.pdf 1>/tmp/pdfforms2table/unzip.stdout 2>/tmp/pdfforms2table/unzip.stderr
 rv=$?
 if [ $rv != 0 ]
 then
-	echo "Error: unzip program failed with value $rv, exiting..."
+	echo " -Error: unzip program failed with value $rv, exiting..."
 	exit 2
 fi
 
-echo " -Step 2: iterating on folders"
+echo "-Step 2: iterating on folders"
 c2=0
+countall=0
+countND=0
 for d in ./*/
 do
 	d=${d%*/}      # remove the trailing "/"
 	dir="${d##*/}"    # print everything after the final "/"
 
-	echo -e "\n* $((c2+1)): Processing $dir" | tee -a $logfile
+	echo -e "\n* $((countall+1)): Processing $dir" | tee -a $logfile
 	splitstr "$dir" _
 
 	nameFL=$(echo ${tab[0]} | tr ' ' '-')
@@ -209,11 +205,11 @@ do
 	if [ "$pdffn" = "" ];
 	then
 		fn=$(ls "$dir")
-		echo "No filename, fn=$fn"
+		echo " -No filename given, using '$fn'"
 	else
 		if [ ! -f "$dir/$pdffn" ]
 		then
-			echo "File $pdffn missing for $nameFL">>$logfile
+			echo " -File $pdffn missing for $nameFL">>$logfile
 			error=YES
 		else
 			fn=$pdffn
@@ -228,7 +224,7 @@ do
 		pdftk "$dir/$fn" dump_data_fields >/tmp/pdfforms2table/out_$nameFL.txt
 		err=$?
 		if [ $err != 0 ]; then
-			echo "pdftk failure on -$dir/$fn-, return value=$err, check logfile"
+			echo " -Error: pdftk failure on -$dir/$fn-, return value=$err, check logfile"
 			exit 1
 		fi
 
@@ -236,12 +232,13 @@ do
 		echo " -Nblines=$NBLINES" >>$logfile
 		if [ $NBLINES = 0 ]
 		then
-			echo " - warning; no data in $dir/$fn !!" | tee -a $logfile
+			echo " -Warning: no data in $dir/$fn !!" | tee -a $logfile
+			((countND+=1))
 		else
 			replaceEntities /tmp/pdfforms2table/out_$nameFL.txt /tmp/pdfforms2table/out2_$nameFL.txt "$nameFL"
 			if [ $rv = 0 ]
 			then
-				echo " - Found illegal character in file, check logfile!"
+				echo " -Warning: found unprocessed HTML entity character in file, check logfile"
 			fi
 
 			if [ $c2 = 0 ]
@@ -258,13 +255,14 @@ do
 			processData /tmp/pdfforms2table/out2_$nameFL.txt
 			((c2+=1))
 		fi
+		((countall+=1))
 	fi
 done
 
 #echo "set_idx=$set_idx"
 #echo "set_files=$set_files"
 #echo "set_names=$set_names"
-echo -e "\nEnd, processed $c2 files" | tee -a $logfile
+echo -e "\nEnd, processed $countall files, with $countND with no data" | tee -a $logfile
 
 echo " -Step 3: generating csv file"
 out2=/tmp/pdfforms2table/out.csv
