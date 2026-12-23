@@ -88,6 +88,8 @@ function processData()
 		fi
 		
 	done < $fn
+# needed to process last question
+	reset
 }
 #--------------------------------------------
 function splitstr()
@@ -139,9 +141,10 @@ function replaceEntities()
 #		rm /tmp/pdfforms2table/illegalchars_$3.txt
 #	fi
 }
+
 #--------------------------------------------
 # PROGRAM START
-
+#--------------------------------------------
 
 if [ -z "$1" ] || [ "$1" = "-h" ]
 then
