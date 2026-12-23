@@ -17,7 +17,9 @@
 # TODO: change name handling. Now issues when first name or last name has spaces.
 # Just get both, and replace spaces with '_', and use that in file name 
 
-logfile=/tmp/pdfforms2table/pdfforms2table_$(date +%Y%m%d_%H%M).log
+echo $(pwd)
+
+logfile=$(pwd)/pdfforms2table_$(date +%Y%m%d_%H%M).log
 outfile1=pdfforms2table_A.csv
 outfile2=pdfforms2table_B.csv
 
@@ -139,12 +141,17 @@ function replaceEntities()
 
 	grep "&#" $out >/tmp/pdfforms2table/illegalchars_$3.txt
 	rv=$?
+	if [ $(wc -l </tmp/pdfforms2table/illegalchars_$3.txt) != 0 ];
+	then
+		echo "Warning: found some unprocessed HTML entities in the lines below:" >>$logfile
+		cat /tmp/pdfforms2table/illegalchars_$3.txt >>$logfile
+	fi
 #	echo "grep rv=$rv"
 
-	if [ $rv = 1 ]   # no use to keep that file, its empty
-	then
-		rm /tmp/pdfforms2table/illegalchars_$3.txt
-	fi
+#	if [ $rv = 1 ]   # no use to keep that file, its empty
+#	then
+#		rm /tmp/pdfforms2table/illegalchars_$3.txt
+#	fi
 }
 #--------------------------------------------
 # PROGRAM START
@@ -192,12 +199,11 @@ do
 	d=${d%*/}      # remove the trailing "/"
 	dir="${d##*/}"    # print everything after the final "/"
 
-	echo -e "\n* Processing $dir">>$logfile
-	echo -e "\n* Processing $dir"
+	echo -e "\n* $((c2+1)): Processing $dir" | tee -a $logfile
 	splitstr "$dir" _
 #	echo "A: tab[0]=-${tab[0]}- tab[1]=-${tab[1]}-" 
 	nameFL=$(echo ${tab[0]} | tr ' ' '-')
-	echo "nameFL=$nameFL"
+#	echo "nameFL=$nameFL"
 
 # if a filename has been given, then use it, else
 # take the first pdf file in archive
@@ -224,35 +230,35 @@ do
 		pdftk "$dir/$fn" dump_data_fields >/tmp/pdfforms2table/out_$nameFL.txt
 		err=$?
 		if [ $err != 0 ]; then
-			echo "pdftk failure on $dir/$fn, return value=$err"
+			echo "pdftk failure on -$dir/$fn-, return value=$err, check logfile"
 			exit 1
 		fi
 
 		NBLINES=$(wc -l </tmp/pdfforms2table/out_$nameFL.txt)
-		echo "NBLINES=$NBLINES"
+		echo "  Nblines=$NBLINES" >>$logfile
 		if [ $NBLINES = 0 ]
 		then
-			echo "NO DATA in $dir/$fn !!"
+			echo " - warning; no data in $dir/$fn !!" | tee -a $logfile
 		else
 			replaceEntities /tmp/pdfforms2table/out_$nameFL.txt /tmp/pdfforms2table/out2_$nameFL.txt "$nameFL"
 			if [ $rv = 0 ]
 			then
-				echo "Found illegal character in file !">>$logfile
-			else
-				if [ $c2 = 0 ]
-				then
-					set_idx=";;1"
-					set_names=";;$nameFL"
-					set_files="/tmp/pdfforms2table/out3_$nameFL.txt"
-				else
-					c_idx=$((c2+1))
-					set_idx="$set_idx;$c_idx"
-					set_files="$set_files /tmp/pdfforms2table/out3_$nameFL.txt"
-					set_names="$set_names;$nameFL"
-				fi
-				processData /tmp/pdfforms2table/out2_$nameFL.txt
-				((c2+=1))
+				echo " - Found illegal character in file, check logfile!"
 			fi
+
+			if [ $c2 = 0 ]
+			then
+				set_idx=";;1"
+				set_names=";;$nameFL"
+				set_files="/tmp/pdfforms2table/out3_$nameFL.txt"
+			else
+				c_idx=$((c2+1))
+				set_idx="$set_idx;$c_idx"
+				set_files="$set_files /tmp/pdfforms2table/out3_$nameFL.txt"
+				set_names="$set_names;$nameFL"
+			fi
+			processData /tmp/pdfforms2table/out2_$nameFL.txt
+			((c2+=1))
 		fi
 	fi
 done
@@ -260,6 +266,7 @@ done
 #echo "set_idx=$set_idx"
 #echo "set_files=$set_files"
 #echo "set_names=$set_names"
+echo -e "\nEnd, processed $c2 files" | tee -a $logfile
 
 echo " -Step 3: generating csv file"
 out2=/tmp/pdfforms2table/out.csv
