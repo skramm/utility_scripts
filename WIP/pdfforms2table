@@ -14,8 +14,6 @@
 
 # TODO: handle when no FieldValue string (and no FieldName)
 
-# TODO: change name handling. Now issues when first name or last name has spaces.
-# Just get both, and replace spaces with '_', and use that in file name 
 
 echo $(pwd)
 
@@ -201,7 +199,7 @@ do
 
 	echo -e "\n* $((c2+1)): Processing $dir" | tee -a $logfile
 	splitstr "$dir" _
-#	echo "A: tab[0]=-${tab[0]}- tab[1]=-${tab[1]}-" 
+
 	nameFL=$(echo ${tab[0]} | tr ' ' '-')
 #	echo "nameFL=$nameFL"
 
@@ -235,7 +233,7 @@ do
 		fi
 
 		NBLINES=$(wc -l </tmp/pdfforms2table/out_$nameFL.txt)
-		echo "  Nblines=$NBLINES" >>$logfile
+		echo " -Nblines=$NBLINES" >>$logfile
 		if [ $NBLINES = 0 ]
 		then
 			echo " - warning; no data in $dir/$fn !!" | tee -a $logfile
@@ -282,7 +280,7 @@ if [ $? = 0 ]
 then
 	csvtool -t ";" -u ";" transpose $outfile1 >$outfile2
 else
-	echo "WARNING csvtool not available, only first output file is generated"
+	echo "WARNING: csvtool not available, only first output file is generated"
 fi
 echo "Done!"
 
