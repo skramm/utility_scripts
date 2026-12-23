@@ -30,8 +30,7 @@ https://linuxcommandlibrary.com/man/csvtool
 Iterate on all the folders, and on each one:
   - if a filename has been asked for, used that one. Generate an error if not found.  
   If no filename was given as first argument, use the first pdf file found in the folder.
-  - extract fields into a file named  `out_NAME.txt`
-  - process that file with function `replaceEntities()` to replace html entities into utf8 characters, output into `out2_NAME.txt`.  
+  - extract fields into a file named  `out_NAME.txt`.  
 This produces a text file that looks like this:
 ```
 ---
@@ -49,7 +48,7 @@ FieldJustification: Left
 ---
 ...
 ```
-  - next, this file is processed by function `replaceEntities()` that will convert HTML entities by the corresponding Unicode character.
+  - process that file with function `replaceEntities()` to replace html entities into Unicode/utf8 characters, output into `out2_NAME.txt`.  
   - Finally, this file is processed by function `processData()` that will extract the values of `FieldName` and `FieldValue`, and store them into
   `/tmp/pdfforms2table/out3_NAME.txt`
 
