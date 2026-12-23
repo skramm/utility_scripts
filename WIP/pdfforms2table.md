@@ -27,7 +27,9 @@ The students fill them with their answers and upload the completed file into you
 https://linuxcommandlibrary.com/man/csvtool
 
 ### Steps:
-- iterate on all the pdf files, on each file:
+Iterate on all the folders, and on each one:
+  - if a filename has been asked for, used that one. Generate an error if not found.  
+  If no filename was given as first argument, use the first pdf file found in the folder.
   - extract fields into a file named  `out_NAME.txt`
   - process that file with function `replaceEntities()` to replace html entities into utf8 characters, output into `out2_NAME.txt`.  
 This produces a text file that looks like this:
